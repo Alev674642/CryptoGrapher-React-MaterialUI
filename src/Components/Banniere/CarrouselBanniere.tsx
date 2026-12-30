@@ -4,11 +4,8 @@ import AliceCarousel from "react-alice-carousel";
 import { Link } from "react-router-dom";
 import { TrendingCoins } from "../../Config/ApiConfig";
 import { appContext } from "../../Utils/AppContext";
+import { formatNumber } from "../TableauDevises/TableauDevises";
 import "../../Styles/App.css";
-
-const formatNumber = function (num: number) {
-  return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "$& ");
-};
 
 export default function CarrouselBanniere() {
   const [trendingCoins, setTrendingCoins] = useState<any[]>([]);

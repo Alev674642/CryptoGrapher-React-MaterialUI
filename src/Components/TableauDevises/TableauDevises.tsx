@@ -15,8 +15,9 @@ import React, { useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { appContext } from "../../Utils/AppContext";
 
-export const formatNumber = function (num: number) {
-  return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "$& ");
+export const formatNumber = function (num?: number | null) {
+  // CoinGecko renvoie null pour les données manquantes
+  return num?.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "$& ") ?? "–";
 };
 
 export default function TableauDevises() {
@@ -146,7 +147,7 @@ export default function TableauDevises() {
                         : { color: "red", fontWeight: "bold" }
                     }>
                     {row.price_change_percentage_24h > 0 ? "+" : ""}
-                    {row.price_change_percentage_24h.toFixed(2)}&nbsp;%
+                    {row.price_change_percentage_24h?.toFixed(2) ?? "–"}&nbsp;%
                   </TableCell>
                   <TableCell align='right'>
                     {formatNumber(row.ath)}&nbsp;
