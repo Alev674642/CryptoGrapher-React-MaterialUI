@@ -4,70 +4,123 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   TextField,
   TableBody,
   CircularProgress,
   Pagination,
+  IconButton,
+  FormControlLabel,
+  Switch,
 } from "@mui/material";
+import StarIcon from "@mui/icons-material/Star";
+import StarBorderIcon from "@mui/icons-material/StarBorder";
 import Paper from "@mui/material/Paper";
 import { Container } from "@mui/system";
-import React, { useContext, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useContext, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { appContext } from "../../Utils/AppContext";
+import { MarketCoin } from "../../Types/SingleCoinTypes";
+import ErrorAlert from "../ErrorAlert";
+
+const numberFormat = new Intl.NumberFormat("fr-FR", {
+  maximumFractionDigits: 8,
+});
 
 export const formatNumber = function (num?: number | null) {
   // CoinGecko renvoie null pour les données manquantes
-  return num?.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "$& ") ?? "–";
+  return num == null ? "–" : numberFormat.format(num);
 };
 
+const athChange = (coin: MarketCoin) =>
+  coin.current_price == null || !coin.ath
+    ? null
+    : ((coin.current_price - coin.ath) * 100) / coin.ath;
+
+const columns = [
+  { label: "#", value: (c: MarketCoin) => c.market_cap_rank },
+  { label: "Devise", value: (c: MarketCoin) => c.name },
+  { label: "Valeur", value: (c: MarketCoin) => c.current_price },
+  { label: "Chgt 24H", value: (c: MarketCoin) => c.price_change_percentage_24h },
+  { label: "ATH", value: (c: MarketCoin) => c.ath },
+  { label: "Chgt ATH", value: athChange },
+  { label: "Market Cap", value: (c: MarketCoin) => c.market_cap },
+];
+
+type Sort = { column: number; direction: "asc" | "desc" };
+
+// les valeurs manquantes restent en bas quel que soit le sens
+function sortCoins(coins: MarketCoin[], { column, direction }: Sort) {
+  const { value } = columns[column];
+  return [...coins].sort((a, b) => {
+    const x = value(a);
+    const y = value(b);
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    const order =
+      typeof x === "string" ? x.localeCompare(String(y)) : x - Number(y);
+    return direction === "asc" ? order : -order;
+  });
+}
+
+const FAVORIS = "favoris";
+
+function readFavoris(): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(FAVORIS) ?? "[]");
+    return Array.isArray(ids) ? ids : [];
+  } catch {
+    return [];
+  }
+}
+
+const longueurTableau = 15;
+
 export default function TableauDevises() {
-  const [datasTableau, setDatasTableau] = useState<any[]>([]);
-  const [datasTableauFiltrees, setDataTableauFiltrees] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [recherche, setRecherche] = useState("");
-
   const [page, setPage] = useState(1);
-  const [pagePagingation, setPagePagingation] = useState(1);
-  const [isSearching, setIsSearching] = useState(false);
-
-  //Pourquoi useState pour longueurTableau?
-  //Actuellement longueurTableau est fixe, mais éventuellement sera modifiable par l'utilisateur
-  const [longueurTableau, setLongueurTableau] = useState(15);
+  const [sort, setSort] = useState<Sort | null>(null);
+  const [favoris, setFavoris] = useState(readFavoris);
+  const [favorisSeuls, setFavorisSeuls] = useState(false);
 
   const context = useContext(appContext);
-  let navigate = useNavigate();
+  const navigate = useNavigate();
 
-  useEffect(() => {
-    setDatasTableau(context.listCoins);
-    setDataTableauFiltrees(context.listCoins);
-    setLoading(context.isLoading);
-  }, [context.listCoins]);
+  const search = recherche.toLowerCase();
+  const filtered = context.listCoins.filter(
+    (coin) =>
+      (!favorisSeuls || favoris.includes(coin.id)) &&
+      (coin.name.toLowerCase().includes(search) ||
+        coin.symbol.toLowerCase().includes(search))
+  );
+  const sorted = sort ? sortCoins(filtered, sort) : filtered;
+  const pageCount = Math.ceil(sorted.length / longueurTableau);
+  const currentPage = Math.max(1, Math.min(page, pageCount));
+  // une recherche affiche tous les résultats, sans pagination
+  const rows = search
+    ? sorted
+    : sorted.slice(
+        (currentPage - 1) * longueurTableau,
+        currentPage * longueurTableau
+      );
 
-  const handleSearch = (arg: string) => {
-    setIsSearching(true);
-    setRecherche(arg);
+  const handleSort = (column: number) => {
+    setSort({
+      column,
+      direction:
+        sort?.column === column && sort.direction === "asc" ? "desc" : "asc",
+    });
     setPage(1);
-    setDataTableauFiltrees(
-      datasTableau.filter(
-        (item: any) =>
-          item.name.toLowerCase().includes(arg.toLowerCase()) ||
-          item.symbol.includes(arg.toLowerCase())
-      )
-    );
-    if (arg.length === 0) {
-      setPage(pagePagingation);
-      setIsSearching(false);
-    }
   };
 
-  const paginateDatasTableauFiltrees = () => {
-    if (!isSearching) {
-      return datasTableauFiltrees.slice(
-        (page - 1) * longueurTableau,
-        (page - 1) * longueurTableau + longueurTableau
-      );
-    } else {
-      return datasTableauFiltrees;
+  const toggleFavori = (id: string) => {
+    const next = favoris.includes(id)
+      ? favoris.filter((favori) => favori !== id)
+      : [...favoris, id];
+    setFavoris(next);
+    try {
+      localStorage.setItem(FAVORIS, JSON.stringify(next));
+    } catch {
+      // stockage refusé : les favoris ne durent que le temps de la visite
     }
   };
 
@@ -89,42 +142,85 @@ export default function TableauDevises() {
         variant='outlined'
         style={{ width: "100%", margin: "0 0 1rem 0" }}
         value={recherche}
-        onChange={(e) => {
-          handleSearch(e.target.value);
-        }}
+        onChange={(e) => setRecherche(e.target.value)}
       />
-      {loading ? (
+      <FormControlLabel
+        control={
+          <Switch
+            checked={favorisSeuls}
+            onChange={(e) => setFavorisSeuls(e.target.checked)}
+          />
+        }
+        label='Favoris uniquement'
+      />
+      {context.isLoading ? (
         <CircularProgress />
+      ) : context.hasError ? (
+        <ErrorAlert onRetry={context.retry} />
       ) : (
         <TableContainer component={Paper}>
-          <Table sx={{ minWidth: 650 }} size='small' aria-label='simple table'>
+          <Table sx={{ minWidth: 650 }} size='small' aria-label='Tableau des devises'>
             <TableHead style={{ backgroundColor: "#38a3a5" }}>
               <TableRow>
-                <TableCell align='left'>#</TableCell>
-
-                <TableCell>Devise</TableCell>
-                <TableCell align='right'>Valeur</TableCell>
-                <TableCell align='right'>Chgt 24H </TableCell>
-                <TableCell align='right'>ATH</TableCell>
-                <TableCell align='right'>Chgt ATH</TableCell>
-                <TableCell align='right'>Market Cap</TableCell>
+                {columns.map((column, index) => (
+                  <TableCell
+                    key={column.label}
+                    align={index < 2 ? "left" : "right"}
+                    sortDirection={
+                      sort?.column === index ? sort.direction : false
+                    }>
+                    <TableSortLabel
+                      active={sort?.column === index}
+                      direction={
+                        sort?.column === index ? sort.direction : "asc"
+                      }
+                      onClick={() => handleSort(index)}>
+                      {column.label}
+                    </TableSortLabel>
+                  </TableCell>
+                ))}
               </TableRow>
             </TableHead>
             <TableBody>
-              {paginateDatasTableauFiltrees().map((row: any) => (
+              {!rows.length && (
+                <TableRow>
+                  <TableCell colSpan={columns.length} align='center'>
+                    Aucune devise à afficher.
+                  </TableCell>
+                </TableRow>
+              )}
+              {rows.map((row) => {
+                const change = row.price_change_percentage_24h;
+                const fromAth = athChange(row);
+                const favori = favoris.includes(row.id);
+                return (
                 <TableRow
                   hover
-                  key={row.name}
+                  key={row.id}
                   sx={{
                     "&:last-child td, &:last-child th": { border: 0 },
                     "&:nth-of-type(odd)": {
                       backgroundColor: "#49556b",
                     },
                   }}
-                  onClick={() =>
-                    navigate(`/coin/${row.id}`, { replace: true })
-                  }>
-                  <TableCell align='left'>{row.market_cap_rank}</TableCell>
+                  onClick={() => navigate(`/coin/${row.id}`)}>
+                  <TableCell align='left' sx={{ whiteSpace: "nowrap" }}>
+                    <IconButton
+                      size='small'
+                      aria-label={`Favori : ${row.name}`}
+                      aria-pressed={favori}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleFavori(row.id);
+                      }}>
+                      {favori ? (
+                        <StarIcon fontSize='small' />
+                      ) : (
+                        <StarBorderIcon fontSize='small' />
+                      )}
+                    </IconButton>
+                    {row.market_cap_rank}
+                  </TableCell>
                   <TableCell component='th' scope='row'>
                     <div style={{ display: "flex", alignItems: "center" }}>
                       <img
@@ -132,7 +228,11 @@ export default function TableauDevises() {
                         alt={row.name}
                         style={{ height: "30px", margin: "0 1rem 0 0" }}
                       />
-                      {row.name}&nbsp;({row.symbol.toUpperCase()})
+                      <Link
+                        to={`/coin/${row.id}`}
+                        onClick={(e) => e.stopPropagation()}>
+                        {row.name}&nbsp;({row.symbol.toUpperCase()})
+                      </Link>
                     </div>
                   </TableCell>
                   <TableCell align='right'>
@@ -142,27 +242,32 @@ export default function TableauDevises() {
                   <TableCell
                     align='right'
                     style={
-                      row.price_change_percentage_24h > 0
-                        ? { color: "#38a3a5", fontWeight: "bold" }
-                        : { color: "red", fontWeight: "bold" }
+                      change == null
+                        ? undefined
+                        : {
+                            color: change > 0 ? "#38a3a5" : "red",
+                            fontWeight: "bold",
+                          }
                     }>
-                    {row.price_change_percentage_24h > 0 ? "+" : ""}
-                    {row.price_change_percentage_24h?.toFixed(2) ?? "–"}&nbsp;%
+                    {change == null
+                      ? "–"
+                      : `${change > 0 ? "+" : ""}${change.toFixed(2)}\u00a0%`}
                   </TableCell>
                   <TableCell align='right'>
                     {formatNumber(row.ath)}&nbsp;
                     {context.symbol}
                   </TableCell>
                   <TableCell align='right'>
-                    {(((row.current_price - row.ath) * 100) / row.ath).toFixed(
-                      2
-                    )}
+                    {fromAth?.toFixed(2) ?? "–"}
                   </TableCell>
                   <TableCell align='right'>
-                    {formatNumber(row.market_cap).toString().slice(0, -7)}M
+                    {row.market_cap == null
+                      ? "–"
+                      : `${formatNumber(Math.round(row.market_cap / 1e6))}M`}
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         </TableContainer>
@@ -173,12 +278,12 @@ export default function TableauDevises() {
           justifyContent: "center",
           marginTop: "1rem",
         }}>
-        {!isSearching && (
+        {!search && (
           <Pagination
-            count={Math.ceil(datasTableauFiltrees.length / longueurTableau)}
-            onChange={(e, _page) => {
+            count={pageCount}
+            page={currentPage}
+            onChange={(_, _page) => {
               setPage(_page);
-              setPagePagingation(_page);
               window.scroll(0, 450);
             }}
           />
