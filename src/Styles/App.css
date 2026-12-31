@@ -176,6 +176,10 @@ align-items: stretch;
   text-align: justify;
   cursor: pointer;
   text-decoration: underline;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
 }
 
 .descriptionCoin:hover {

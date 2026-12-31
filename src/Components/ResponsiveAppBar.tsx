@@ -14,8 +14,8 @@ import {
   Select,
   SelectChangeEvent,
 } from "@mui/material";
-import { Link, useNavigate } from "react-router-dom";
-import { appContext } from "../Utils/AppContext";
+import { Link, useMatch, useNavigate } from "react-router-dom";
+import { appContext, Currency } from "../Utils/AppContext";
 
 const ResponsiveAppBar = () => {
   const [anchorElNav, setAnchorElNav] = React.useState<null | HTMLElement>(
@@ -31,17 +31,20 @@ const ResponsiveAppBar = () => {
   };
 
   const handleChange = (event: SelectChangeEvent) => {
-    context.setCurrentCurrency(event.target.value as string);
+    context.setCurrentCurrency(event.target.value as Currency);
   };
 
-  let navigate = useNavigate();
+  const navigate = useNavigate();
+  // la liste suit l'URL, y compris avec le bouton Retour
+  const coinId = useMatch("/coin/:id")?.params.id;
 
   const context = React.useContext(appContext);
+  const coinSelected = context.listCoins.some((coin) => coin.id === coinId)
+    ? coinId
+    : "";
 
   const handleChangeListCoins = (e: SelectChangeEvent<string>) => {
-    context.setCoinSelected(e.target.value);
-
-    navigate("/coin/" + e.target.value, { replace: true });
+    navigate("/coin/" + e.target.value);
   };
 
   return (
@@ -54,11 +57,8 @@ const ResponsiveAppBar = () => {
           <Typography
             variant='h6'
             noWrap
-            component='a'
-            href='/'
-            onClick={() => {
-              navigate("/", { replace: true });
-            }}
+            component={Link}
+            to='/'
             sx={{
               mr: 2,
               display: { xs: "none", md: "flex" },
@@ -71,10 +71,10 @@ const ResponsiveAppBar = () => {
             Crypto-Grapher
           </Typography>
 
-          <Box sx={{ flexGrow: 1, display: { xs: "flex", md: "none" } }}>
+          <Box sx={{ display: { xs: "flex", md: "none" } }}>
             <IconButton
               size='large'
-              aria-label='account of current user'
+              aria-label='Ouvrir le menu'
               aria-controls='menu-appbar'
               aria-haspopup='true'
               onClick={handleOpenNavMenu}
@@ -98,22 +98,20 @@ const ResponsiveAppBar = () => {
               sx={{
                 display: { xs: "block", md: "none" },
               }}>
-              <MenuItem>
-                <Link to='/'>
-                  <Typography textAlign='center'>Accueil</Typography>
-                </Link>
+              <MenuItem component={Link} to='/' onClick={handleCloseNavMenu}>
+                Accueil
               </MenuItem>
-              <MenuItem>
-                <Link to='/coin/bitcoin/'>
-                  <Typography textAlign='center'>Information devise</Typography>
-                </Link>
+              <MenuItem
+                component={Link}
+                to='/coin/bitcoin'
+                onClick={handleCloseNavMenu}>
+                Information devise
               </MenuItem>
-              <MenuItem>
-                <Link to='/comparaison/'>
-                  <Typography textAlign='center'>
-                    Comparaison devises
-                  </Typography>
-                </Link>
+              <MenuItem
+                component={Link}
+                to='/comparaison/'
+                onClick={handleCloseNavMenu}>
+                Comparaison devises
               </MenuItem>
             </Menu>
           </Box>
@@ -121,8 +119,8 @@ const ResponsiveAppBar = () => {
           <Typography
             variant='h6'
             noWrap
-            component='a'
-            href=''
+            component={Link}
+            to='/'
             sx={{
               mr: 2,
               display: { xs: "flex", md: "none" },
@@ -148,42 +146,31 @@ const ResponsiveAppBar = () => {
             </Box>
           </Box>
 
-          {context && context.listCoins && context.listCoins !== [] && (
-            <FormControl>
-              <Select
-                labelId='select-coin'
-                id='select-coin'
-                value={context.coinSelected}
-                /* label='Dev' */
-                onChange={handleChangeListCoins}
-                size='small'
-                style={{
-                  minWidth: 180,
-                  /* height: 30, */
-                  marginRight: 14 /* color: "white" */,
-                }}>
-                {context.listCoins.map((coin, key) => {
-                  return (
-                    <MenuItem key={`listCoins-${key}`} value={coin.id}>
-                      {coin.name}
-                    </MenuItem>
-                  );
-                })}
-              </Select>{" "}
-            </FormControl>
-          )}
-          {/* Par simplicité, le choix de la currency n'est pas possible sur les petits écrans */}
-          <Box sx={{ flexGrow: 1, display: { xs: "none", md: "flex" } }}>
+          <FormControl>
             <Select
-              labelId='demo-simple-select-label'
-              id='demo-simple-select'
-              value={context.currentCurrency}
-              /* label='Dev' */
-              onChange={handleChange}
+              id='select-coin'
+              value={coinSelected}
+              onChange={handleChangeListCoins}
+              inputProps={{ "aria-label": "Devise" }}
               size='small'
-              style={{
-                marginRight: 14 ,
-              }}>
+              sx={{ minWidth: { xs: 100, md: 180 }, maxWidth: 180, mr: 1 }}>
+              {context.listCoins.map((coin) => {
+                return (
+                  <MenuItem key={coin.id} value={coin.id}>
+                    {coin.name}
+                  </MenuItem>
+                );
+              })}
+            </Select>
+          </FormControl>
+          <Box sx={{ flexGrow: { md: 1 }, display: "flex" }}>
+            <Select
+              id='select-currency'
+              value={context.currentCurrency}
+              onChange={handleChange}
+              inputProps={{ "aria-label": "Monnaie" }}
+              size='small'
+              sx={{ mr: { md: "14px" } }}>
               <MenuItem value='USD'>USD</MenuItem>
               <MenuItem value='EUR'>EUR</MenuItem>
             </Select>
